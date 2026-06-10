@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Simple Data Manager</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      max-width: 900px;
+      margin: 20px auto;
+      padding: 0 16px;
+      color: #333;
+    }
+    h1 {
+      text-align: center;
+      margin-bottom: 1rem;
+    }
+    .toolbar,
+    .form-row {
+      display: flex;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-bottom: 1rem;
+    }
+    input[type="text"],
+    button,
+    input[type="file"] {
+      padding: 0.75rem 0.9rem;
+      border: 1px solid #bbb;
+      border-radius: 6px;
+      font-size: 1rem;
+    }
+    button {
+      background: #007bff;
+      color: white;
+      border: none;
+      cursor: pointer;
+    }
+    button.danger {
+      background: #d9534f;
+    }
+    button.secondary {
+      background: #6c757d;
+    }
+    button:disabled {
+      background: #aaa;
+      cursor: not-allowed;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 1rem;
+    }
+    th, td {
+      border: 1px solid #ddd;
+      padding: 0.75rem;
+      text-align: left;
+    }
+    th {
+      background: #f4f4f4;
+    }
+    .actions button {
+      margin-right: 0.5rem;
+      margin-bottom: 0.25rem;
+    }
+    .small {
+      max-width: 120px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  </style>
+</head>
+<body>
+  <h1>Simple Data Manager</h1>
+  <div class="toolbar">
+    <button id="downloadDb">Download DB</button>
+    <label>
+      <input id="fileInput" type="file" accept="application/json" hidden>
+      <button id="loadDb" class="secondary" type="button">Load DB File</button>
+    </label>
+    <button id="clearDb" class="danger" type="button">Clear All Data</button>
+  </div>
+  <div class="form-row">
+    <input id="itemName" type="text" placeholder="Name" />
+    <input id="itemValue" type="text" placeholder="Value" />
+    <button id="saveBtn">Add Item</button>
+    <button id="cancelBtn" class="secondary" type="button" hidden>Cancel Edit</button>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Name</th>
+        <th>Value</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody id="tableBody"></tbody>
+  </table>
+
+  <script>
+    const STORAGE_KEY = 'simpleDataManagerItems';
+    const nameInput = document.getElementById('itemName');
+    const valueInput = document.getElementById('itemValue');
+    const saveBtn = document.getElementById('saveBtn');
+    const cancelBtn = document.getElementById('cancelBtn');
+    const tableBody = document.getElementById('tableBody');
+    const downloadDb = document.getElementById('downloadDb');
+    const loadDb = document.getElementById('loadDb');
+    const fileInput = document.getElementById('fileInput');
+    const clearDb = document.getElementById('clearDb');
+
+    let editingId = null;
+
+    function loadItems() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : [];
+      } catch (error) {
+        return [];
+      }
+    }
+
+    function saveItems(items) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+      renderTable();
+    }
+
+    function getNextId(items) {
+      return items.length ? Math.max(...items.map(item => item.id)) + 1 : 1;
+    }
+
+    function renderTable() {
+      const items = loadItems();
+      tableBody.innerHTML = items.map(item => `
+        <tr>
+          <td>${item.id}</td>
+          <td class="small">${escapeHtml(item.name)}</td>
+          <td class="small">${escapeHtml(item.value)}</td>
+          <td class="actions">
+            <button type="button" onclick="editItem(${item.id})">Edit</button>
+            <button type="button" class="danger" onclick="deleteItem(${item.id})">Delete</button>
+          </td>
+        </tr>
+      `).join('') || '<tr><td colspan="4">No items available</td></tr>';
+    }
+
+    function escapeHtml(text) {
+      return String(text || '').replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function resetForm() {
+      editingId = null;
+      nameInput.value = '';
+      valueInput.value = '';
+      saveBtn.textContent = 'Add Item';
+      cancelBtn.hidden = true;
+    }
+
+    function updateItem(id, name, value) {
+      const items = loadItems();
+      const index = items.findIndex(item => item.id === id);
+      if (index !== -1) {
+        items[index] = { id, name, value };
+        saveItems(items);
+      }
+    }
+
+    function deleteItem(id) {
+      const items = loadItems();
+      saveItems(items.filter(item => item.id !== id));
+      if (editingId === id) resetForm();
+    }
+
+    function editItem(id) {
+      const items = loadItems();
+      const item = items.find(item => item.id === id);
+      if (!item) return;
+      editingId = id;
+      nameInput.value = item.name;
+      valueInput.value = item.value;
+      saveBtn.textContent = 'Update Item';
+      cancelBtn.hidden = false;
+    }
+
+    saveBtn.addEventListener('click', () => {
+      const name = nameInput.value.trim();
+      const value = valueInput.value.trim();
+      if (!name || !value) return;
+      const items = loadItems();
+      if (editingId !== null) {
+        updateItem(editingId, name, value);
+      } else {
+        items.push({ id: getNextId(items), name, value });
+        saveItems(items);
+      }
+      resetForm();
+    });
+
+    cancelBtn.addEventListener('click', resetForm);
+
+    deleteItem = window.deleteItem = deleteItem;
+    editItem = window.editItem = editItem;
+
+    downloadDb.addEventListener('click', () => {
+      const items = loadItems();
+      const blob = new Blob([JSON.stringify(items, null, 2)], { type: 'application/json' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = 'database.json';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    });
+
+    loadDb.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', event => {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const items = JSON.parse(reader.result);
+          if (Array.isArray(items)) {
+            saveItems(items.map((item, index) => ({
+              id: typeof item.id === 'number' ? item.id : index + 1,
+              name: String(item.name || ''),
+              value: String(item.value || '')
+            })));
+          }
+        } catch (error) {
+          alert('Invalid JSON file.');
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = '';
+    });
+
+    clearDb.addEventListener('click', () => {
+      if (confirm('Clear all data?')) {
+        localStorage.removeItem(STORAGE_KEY);
+        renderTable();
+        resetForm();
+      }
+    });
+
+    renderTable();
+  </script>
+</body>
+</html>
